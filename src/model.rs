@@ -757,6 +757,24 @@ impl Pixmap {
         }
     }
 
+    /// Resample the whole pixel map to `width` x `height`.
+    /// Filtering is done in premultiplied space so that transparent pixels
+    /// do not leave dark fringes.
+    pub fn resized(&self, width: usize, height: usize) -> Pixmap {
+        // f32 images are clamped to 0.0..=1.0 by the resampler, so normalize the channels
+        let src = image::Rgba32FImage::from_fn(self.width as u32, self.height as u32, |x, y| {
+            let p = premul(self.pixels[y as usize * self.width + x as usize]);
+            image::Rgba(p.map(|v| v / 255.))
+        });
+        let dst = image::imageops::resize(
+            &src,
+            width as u32,
+            height as u32,
+            image::imageops::FilterType::Lanczos3,
+        );
+        let pixels = dst.pixels().map(|p| unpremul(p.0.map(|v| v * 255.))).collect();
+        Pixmap { width, height, pixels, dirty: None }
+    }
 }
 
 // -- canvas size --------------------------------------------------------------
@@ -1025,6 +1043,28 @@ impl Document {
         self.replace_pixmap(new_pixmap, true);
         Ok(true)
     }
+
+    /// Canvas size scaled by `percent`, using the same ratio for both axes.
+    pub fn scaled_size(&self, percent: f32) -> (usize, usize) {
+        let f = |v: usize| ((v as f32 * percent / 100.).round() as usize).max(1);
+        (f(self.pixmap.width), f(self.pixmap.height))
+    }
+
+    /// Scale the image to `width` x `height` (undoable).
+    /// Returns `Ok(false)` when the size does not change.
+    pub fn scale(&mut self, width: usize, height: usize) -> Result<bool, SizeError> {
+        if !is_valid_canvas_size(width, height) {
+            return Err(SizeError);
+        }
+        if (width, height) == (self.pixmap.width, self.pixmap.height) {
+            return Ok(false);
+        }
+        self.commit_selection();
+        let scaled = self.pixmap.resized(width, height);
+        self.replace_pixmap(scaled, true);
+        Ok(true)
+    }
+    
     /// Grow the canvas to at least `width` x `height`, keeping the existing pixels in the
     /// top-left corner (undoable). Returns `Ok(false)` when it already is that large.
     pub fn grow_to(&mut self, width: usize, height: usize) -> Result<bool, SizeError> {

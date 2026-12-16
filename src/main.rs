@@ -29,7 +29,7 @@ use model::{
 };
 
 mod mcp;
-use mcp::{CanvasInfo, McpOp, McpReply, McpRequest, Style};
+use mcp::{CanvasInfo, McpOp, McpReply, McpRequest, ScaleTarget, Style};
 
 // Windows-only native clipboard access (CF_DIB / CF_DIBV5 / "PNG")
 #[cfg(windows)]
@@ -112,6 +112,14 @@ fn thumb(content: f32, view: f32, scroll: f32, track: f32) -> Option<Thumb> {
 enum DiscardAction {
     NewDocument,
     LoadImage(PathBuf),
+}
+
+/// Operation chosen in the resize dialog.
+#[derive(Clone, Copy, PartialEq)]
+enum ResizeMode {
+    Trim,
+    ScalePercent,
+    ScalePixels,
 }
 
 pub struct Application {
@@ -995,6 +1003,51 @@ impl Application {
         true
     }
 
+    // apply the dialog input according to the mode; returns true when the dialog should close
+    fn apply_resize_mode(
+        &mut self,
+        mode: ResizeMode,
+        percent_input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (width, height) = match mode {
+            ResizeMode::Trim => return self.apply_resize(window, cx),
+            ResizeMode::ScalePercent => {
+                let percent = percent_input.read(cx).value().parse::<f32>().ok();
+                let Some(percent) = percent.filter(|p| p.is_finite() && *p > 0.) else {
+                    show_error(&t!("error.scale_percent"));
+                    return false;
+                };
+                self.doc.scaled_size(percent)
+            }
+            ResizeMode::ScalePixels => {
+                let width = self.width_input.read(cx).value().parse::<usize>().ok();
+                let height = self.height_input.read(cx).value().parse::<usize>().ok();
+                let (Some(width), Some(height)) = (width, height) else {
+                    show_error(&t!("error.size_not_number"));
+                    return false;
+                };
+                (width, height)
+            }
+        };
+
+        match self.doc.scale(width, height) {
+            Ok(true) => {
+                self.drag = Drag::None;
+                self.mark_dirty();
+                self.after_history_change(window, cx);
+                true
+            }
+            // same size: nothing to do, just close the dialog
+            Ok(false) => true,
+            Err(SizeError) => {
+                show_error(&t!("error.size_range", max_size = MAX_CANVAS_SIZE));
+                false
+            }
+        }
+    }
+
     fn open_resize_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // show the selection size in the inputs, or the canvas size when nothing is selected
         let trim = self.doc.selection.is_some();
@@ -1007,6 +1060,13 @@ impl Application {
         let app = cx.entity();
         let width_input = self.width_input.clone();
         let height_input = self.height_input.clone();
+        let percent_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value("100")
+                .step(10.)
+                .min(1.)
+        });
+        let mode = Rc::new(Cell::new(ResizeMode::Trim));
         let initial_focus = Cell::new(true);
 
         window.open_dialog(cx, move |dialog, window, cx| {
@@ -1015,43 +1075,100 @@ impl Application {
                 width_input.focus_handle(cx).focus(window, cx);
             }
 
-            let row = |label: &'static str, input: &Entity<InputState>| {
+            let row = |label: String, input: &Entity<InputState>| {
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().w(px(56.)).text_sm().child(label))
+                    .child(div().w(px(64.)).text_sm().child(label))
                     .child(div().flex_1().child(NumberInput::new(input)))
             };
 
-            let app = app.clone();
+            let current = mode.get();
+            let mode_button = |id: &'static str,
+                               label: String,
+                               value: ResizeMode,
+                               focus: &Entity<InputState>| {
+                let mode = mode.clone();
+                let focus = focus.clone();
+                let button = Button::new(id).small().label(label).on_click(move |_, window, cx| {
+                    mode.set(value);
+                    focus.focus_handle(cx).focus(window, cx);
+                    // rebuild the dialog to show the fields of the new mode
+                    window.refresh();
+                });
+                if current == value { button.primary() } else { button }
+            };
+
             // Shared by the OK button and the Enter key.
-            // Returns true when the dialog should be closed (only if the size was valid).
-            let app_for_enter = app.clone();
-            let app_for_button = app.clone();
+            // Returns true when the dialog should be closed.
+            let submit: Rc<dyn Fn(&mut Window, &mut App) -> bool> = {
+                let app = app.clone();
+                let percent_input = percent_input.clone();
+                Rc::new(move |window: &mut Window, cx: &mut App| {
+                    app.update(cx, |this, cx| {
+                        this.apply_resize_mode(current, &percent_input, window, cx)
+                    })
+                })
+            };
+            let submit_for_enter = submit.clone();
+            let submit_for_button = submit.clone();
+
+            let mut body = div().flex().flex_col().gap(px(8.));
+            // the mode can be chosen only when nothing is selected
+            if !trim {
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        // translated labels can be long, so let the buttons wrap
+                        .flex_wrap()
+                        .gap(px(4.))
+                        .child(mode_button(
+                            "mode-trim",
+                            t!("dialog.resize.mode_trim").to_string(),
+                            ResizeMode::Trim,
+                            &width_input,
+                        ))
+                        .child(mode_button(
+                            "mode-percent",
+                            t!("dialog.resize.mode_percent").to_string(),
+                            ResizeMode::ScalePercent,
+                            &percent_input,
+                        ))
+                        .child(mode_button(
+                            "mode-pixels",
+                            t!("dialog.resize.mode_pixels").to_string(),
+                            ResizeMode::ScalePixels,
+                            &width_input,
+                        )),
+                );
+            }
+            body = if current == ResizeMode::ScalePercent {
+                body.child(row(t!("dialog.resize.percent").to_string(), &percent_input))
+            } else {
+                body.child(row(t!("dialog.resize.width").to_string(), &width_input))
+                    .child(row(t!("dialog.resize.height").to_string(), &height_input))
+            };
+            let message = match current {
+                ResizeMode::Trim if trim => t!("dialog.trim.msg", max_size = MAX_CANVAS_SIZE),
+                ResizeMode::Trim => t!("dialog.resize.msg", max_size = MAX_CANVAS_SIZE),
+                ResizeMode::ScalePercent => {
+                    t!("dialog.resize.percent_msg", max_size = MAX_CANVAS_SIZE)
+                }
+                ResizeMode::ScalePixels => {
+                    t!("dialog.resize.pixels_msg", max_size = MAX_CANVAS_SIZE)
+                }
+            }.to_string();
 
             dialog
                 .title(if trim { t!("dialog.trim.title") } else { t!("dialog.resize.title") })
                 .w(px(320.))
                 // Enter in an input runs the same action as the OK button
-                .on_ok(move |_, window, cx| {
-                    app_for_enter.update(cx, |this, cx| this.apply_resize(window, cx))
-                })
+                .on_ok(move |_, window, cx| submit_for_enter(window, cx))
                 .on_cancel(|_, _, _| true)
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.))
-                        .child(row("Width", &width_input))
-                        .child(row("Height", &height_input))
-                        .child(div().text_xs().child(if trim {
-                            t!("dialog.trim.msg", max_size = MAX_CANVAS_SIZE)
-                        } else {
-                            t!("dialog.resize.msg", max_size = MAX_CANVAS_SIZE)
-                        })),
-                )
+                .child(body.child(div().text_xs().child(message)))
                 .footer(
                     DialogFooter::new()
                         .child(
@@ -1059,9 +1176,8 @@ impl Application {
                                 .primary()
                                 .label("OK")
                                 .on_click(move |_, window, cx| {
-                                    // close only when the size was valid
-                                    let applied = app_for_button.update(cx, |this, cx| this.apply_resize(window, cx));
-                                    if applied {
+                                    // close only when the input was valid
+                                    if submit_for_button(window, cx) {
                                         window.close_dialog(cx);
                                     }
                                 }),
@@ -1725,6 +1841,22 @@ impl Application {
                 // already that size: nothing to do
                 Ok(false) => Ok(McpReply::Done),
                 Err(e) => Err(e.to_string()),
+            }
+            McpOp::Scale(target) => {
+                let (width, height) = match target {
+                    ScaleTarget::Percent(percent) => self.doc.scaled_size(percent),
+                    ScaleTarget::Size { width, height } => (width, height),
+                };
+                match self.doc.scale(width, height) {
+                    Ok(true) => {
+                        // also refreshes the size inputs and the scroll position
+                        self.after_history_change(window, cx);
+                        Ok(McpReply::Done)
+                    }
+                    // already that size: nothing to do
+                    Ok(false) => Ok(McpReply::Done),
+                    Err(e) => Err(e.to_string()),
+                }
             }
         }
     }

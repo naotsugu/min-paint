@@ -22,6 +22,13 @@ dialog.error.title:
 
 dialog.trim.title:
   en: "Trim to selection"
+  ja: "選択範囲でトリミング"
+  zh-CN: "裁剪到选区"
+  zh-TW: "裁切至選取範圍"
+  ko: "선택 영역으로 자르기"
+  es: "Recortar a la selección"
+  fr: "Rogner à la sélection"
+  de: "Auf Auswahl zuschneiden"
 dialog.trim.msg:
   en: "1 to %{max_size} px.\nThe image is trimmed from the top-left of the selection; areas outside the image become transparent."
   ja: "1〜%{max_size} px. \n画像は選択範囲の左上を基準にトリミングされ、画像範囲外の領域は透明になります."
@@ -53,8 +60,16 @@ dialog.mcp.status_stopped:
   fr: "Non démarré. Le serveur écoute uniquement sur 127.0.0.1 et chaque requête nécessite le jeton."
   de: "Nicht gestartet. Der Server lauscht nur auf 127.0.0.1, und jede Anfrage benötigt das Token."
 
+
 dialog.resize.title:
   en: "Resize canvas"
+  ja: "サイズ変更"
+  zh-CN: "调整大小"
+  zh-TW: "調整大小"
+  ko: "크기 변경"
+  es: "Cambiar tamaño"
+  fr: "Redimensionner"
+  de: "Größe ändern"
 dialog.resize.msg:
   en: "1 to %{max_size} px.\nThe image stays anchored at the top-left."
   ja: "1〜%{max_size} px. \n画像は左上に固定されます."
@@ -64,6 +79,96 @@ dialog.resize.msg:
   es: "De 1 a %{max_size} px.\nLa imagen permanece anclada en la esquina superior izquierda."
   fr: "De 1 à %{max_size} px.\nL'image reste ancrée en haut à gauche."
   de: "1 bis %{max_size} px.\nDas Bild bleibt oben links verankert."
+
+dialog.resize.mode_trim:
+  en: "Trim"
+  ja: "トリム"
+  zh-CN: "裁剪"
+  zh-TW: "裁切"
+  ko: "자르기"
+  es: "Recortar"
+  fr: "Rogner"
+  de: "Zuschneiden"
+
+dialog.resize.mode_percent:
+  en: "Scale (%)"
+  ja: "拡大縮小 (%)"
+  zh-CN: "缩放 (%)"
+  zh-TW: "縮放 (%)"
+  ko: "배율 (%)"
+  es: "Escalar (%)"
+  fr: "Échelle (%)"
+  de: "Skalieren (%)"
+
+dialog.resize.mode_pixels:
+  en: "Scale (px)"
+  ja: "拡大縮小 (px)"
+  zh-CN: "缩放 (px)"
+  zh-TW: "縮放 (px)"
+  ko: "크기 조절 (px)"
+  es: "Escalar (px)"
+  fr: "Échelle (px)"
+  de: "Skalieren (px)"
+
+dialog.resize.percent:
+  en: "Scale"
+  ja: "倍率"
+  zh-CN: "比例"
+  zh-TW: "比例"
+  ko: "배율"
+  es: "Escala"
+  fr: "Échelle"
+  de: "Faktor"
+
+dialog.resize.width:
+  en: "Width"
+  ja: "幅"
+  zh-CN: "宽度"
+  zh-TW: "寬度"
+  ko: "너비"
+  es: "Ancho"
+  fr: "Largeur"
+  de: "Breite"
+
+dialog.resize.height:
+  en: "Height"
+  ja: "高さ"
+  zh-CN: "高度"
+  zh-TW: "高度"
+  ko: "높이"
+  es: "Alto"
+  fr: "Hauteur"
+  de: "Höhe"
+
+dialog.resize.percent_msg:
+  en: "Scales width and height by the same ratio (up to %{max_size} px)."
+  ja: "縦横を同じ倍率で拡大縮小します (最大 %{max_size} px)."
+  zh-CN: "按相同比例缩放宽度和高度 (最大 %{max_size} 像素)."
+  zh-TW: "以相同比例縮放寬度和高度 (最大 %{max_size} 像素)."
+  ko: "너비와 높이를 같은 비율로 조절합니다 (최대 %{max_size} px)."
+  es: "Escala el ancho y el alto en la misma proporción (hasta %{max_size} px)."
+  fr: "Met à l'échelle la largeur et la hauteur dans la même proportion (jusqu'à %{max_size} px)."
+  de: "Skaliert Breite und Höhe im gleichen Verhältnis (bis zu %{max_size} px)."
+
+dialog.resize.pixels_msg:
+  en: "Scales the image to this size (1 to %{max_size} px)."
+  ja: "画像をこのサイズに拡大縮小します (1〜%{max_size} px)."
+  zh-CN: "将图像缩放到此大小 (1 到 %{max_size} 像素)."
+  zh-TW: "將影像縮放到此大小 (1 到 %{max_size} 像素)."
+  ko: "이미지를 이 크기로 조절합니다 (1~%{max_size} px)."
+  es: "Escala la imagen a este tamaño (de 1 a %{max_size} px)."
+  fr: "Met l'image à cette taille (de 1 à %{max_size} px)."
+  de: "Skaliert das Bild auf diese Größe (1 bis %{max_size} px)."
+
+error.scale_percent:
+  en: "Enter a percentage greater than 0."
+  ja: "倍率には 0 より大きい数値を入力してください."
+  zh-CN: "请输入大于 0 的百分比."
+  zh-TW: "請輸入大於 0 的百分比."
+  ko: "0보다 큰 백분율을 입력하세요."
+  es: "Introduce un porcentaje mayor que 0."
+  fr: "Saisissez un pourcentage supérieur à 0."
+  de: "Geben Sie einen Prozentwert größer als 0 ein."
 
 error.encode_image:
   en: "Failed to encode the image: %{error}"

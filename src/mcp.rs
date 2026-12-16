@@ -47,6 +47,13 @@ pub struct Style {
     pub antialias: Option<bool>,
 }
 
+/// How `scale_image` specifies the new size.
+pub enum ScaleTarget {
+    /// same ratio for width and height (100 = unchanged)
+    Percent(f32),
+    Size { width: usize, height: usize },
+}
+
 /// An operation for the UI thread. Values are already validated.
 pub enum McpOp {
     GetCanvasInfo,
@@ -61,6 +68,7 @@ pub enum McpOp {
     Undo,
     Redo,
     Resize { width: usize, height: usize },
+    Scale(ScaleTarget),
 }
 
 impl McpOp {
@@ -177,6 +185,17 @@ struct ResizeParams {
     height: i32,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct ScaleParams {
+    /// Scale ratio in percent (100 = unchanged), applied to both axes.
+    /// Do not combine with width / height.
+    percent: Option<f32>,
+    /// New image width in pixels (1-4096). Requires height.
+    width: Option<i32>,
+    /// New image height in pixels (1-4096). Requires width.
+    height: Option<i32>,
+}
+
 // -- server ---------------------------------------------------------------------
 
 #[derive(Clone)]
@@ -287,6 +306,15 @@ impl PaintServer {
                       One undo step.")]
     async fn resize_canvas(&self, Parameters(p): Parameters<ResizeParams>) -> Result<CallToolResult, McpError> {
         self.run(build_resize(p)).await
+    }
+
+    #[tool(description = "Scale (resample) the whole image, either by percent (keeps the aspect \
+                          ratio) or to an exact width and height in pixels. Specify exactly one \
+                          of the two forms. The result must be within 1-4096 px per side. \
+                          The image is not resampled; use scale_image for that. \
+                          One undo step.")]
+    async fn scale_image(&self, Parameters(p): Parameters<ScaleParams>) -> Result<CallToolResult, McpError> {
+        self.run(build_scale(p)).await
     }
 }
 
@@ -422,6 +450,28 @@ fn build_resize(p: ResizeParams) -> Result<McpOp, String> {
         }
     }
     Ok(McpOp::Resize { width: p.width as usize, height: p.height as usize })
+}
+
+fn build_scale(p: ScaleParams) -> Result<McpOp, String> {
+    let target = match (p.percent, p.width, p.height) {
+        (Some(percent), None, None) => {
+            if !percent.is_finite() || percent <= 0. {
+                return Err("percent must be greater than 0".to_string());
+            }
+            ScaleTarget::Percent(percent)
+        }
+        (None, Some(width), Some(height)) => {
+            let max = MAX_CANVAS_SIZE as i32;
+            for (name, value) in [("width", width), ("height", height)] {
+                if !(1..=max).contains(&value) {
+                    return Err(format!("{name} must be between 1 and {max}"));
+                }
+            }
+            ScaleTarget::Size { width: width as usize, height: height as usize }
+        }
+        _ => return Err("specify either percent, or both width and height".to_string()),
+    };
+    Ok(McpOp::Scale(target))
 }
 
 // -- settings and registration examples (used by the settings dialog) ---------------
