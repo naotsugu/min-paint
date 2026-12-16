@@ -6,6 +6,7 @@ Update the version numbers of the following files.
 
 - `Cargo.toml`
 
+
 Commit changes.
 
 ```shell
