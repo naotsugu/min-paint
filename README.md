@@ -11,15 +11,16 @@ Download the latest [min-paint release](https://github.com/naotsugu/min-paint/re
 
 ### Launching app on macOS
 
-By default, macOS allows you to open apps from the official Mac App Store only. If you have this still set as your default, you will be seeing the warning when you try to open an app for the first time.
+By default, macOS allows you to open apps from the official Mac App Store only.
+If you can't run the downloaded application, you may need to remove the quarantine attribute.
+This will bypass the security warning.
 
-The easiest way to allow an app from an unidentified developer to run on macOS is to ⌘-click the app and click Open.
+1.  Open a Terminal window.
+2.  Run the following command:
 
-    Press ⌘ while clicking the app
-    Click the Open button from the shortcut menu.
-    Click Open again.
-
-After that, the app will be saved as a safe app to open, and you can double-click to use it in the future as you can with any registered apps.
+```shell
+sudo xattr -r -d com.apple.quarantine /Applications/min-paint.app
+```
 
 ### Launching app on Windows
 
